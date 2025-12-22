@@ -1,12 +1,12 @@
-#include "DHT.h"
 #include <WiFi.h>
 #include <PubSubClient.h>
+#include <PZEM004Tv30.h>
 
+#define RXD2 16
+#define TXD2 17
 
-#define DHTPIN 4        // pino de dados do DHT11
-#define DHTTYPE DHT11   // tipo do sensor
-
-DHT dht(DHTPIN, DHTTYPE);
+// Creating instance of PZEM module for data reading
+PZEM004Tv30 pzem(Serial2, RXD2, TXD2);
 
 const char* mqtt_server = "192.168.0.11"; // IP do laptop servidor
 
@@ -17,11 +17,17 @@ const char* password = "<tony0889>";
 const char* mqtt_user = "esp32_sensor";  
 const char* mqtt_pass = "123";    
 
-
 void setup() {
   Serial.begin(115200);
-  Serial.println("Iniciando sensor DHT11...");
-  dht.begin();
+
+  // UART2 para o PZEM
+  Serial2.begin(9600, SERIAL_8N1, RXD2, TXD2);
+  
+  // Endereço Modbus padrão do PZEM = 1
+  // pzem = PZEM004Tv30(Serial2);
+
+  Serial.println("PZEM-004T iniciado");
+
 
   WiFi.begin(ssid, password);
   Serial.println("Connecting to WiFi");
@@ -46,26 +52,21 @@ void setup() {
 }
 
 void loop() {
-  // lê temperatura e umidade
-  float h = dht.readHumidity();
-  float t = dht.readTemperature();
 
-  // verifica se leitura falhou
-  if (isnan(h) || isnan(t)) {
-    Serial.println("Falha na leitura do sensor DHT11!");
-    delay(2000);
-    return;
-  }
+  uint8_t result;
+  
+  float voltage = pzem.voltage();
+  float current = pzem.current();
+  float power = pzem.power();
+  float energy = pzem.energy();
+  float frequency = pzem.frequency();
+  float pf = pzem.pf();
+  
+  String payload = "{\"voltage\": " + String(voltage) + ", \"current\": " + String(current,3) + ", \"power\": " + String(power,1) 
+                      + ", \"energy\": " + String(energy,3) + ", \"frequency\": " + String(frequency,1) + ", \"pf\": " + String(pf) + "}";
+  Serial.println(payload);
+  client.publish("casa/sala/wattmeter", payload.c_str());
 
-  // exibe no monitor serial
-  Serial.print("Umidade: ");
-  Serial.print(h);
-  Serial.print(" %  |  Temperatura: ");
-  Serial.print(t);
-  Serial.println(" °C");
 
-  String payload = "{\"temperature\": " + String(t) + ", \"humidity\": " + String(h) + "}";
-  client.publish("casa/sala/sensor", payload.c_str());
-
-  delay(2000);  // atualiza a cada 2s
+  delay(5000);  // atualiza a cada 5s
 }
